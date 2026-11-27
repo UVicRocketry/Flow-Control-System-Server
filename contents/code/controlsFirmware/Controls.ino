@@ -31,6 +31,11 @@
 #define VentServoPin 8
 #define VentServoOpen 0
 #define VentServoClose 90
+
+//DUMP servo signal pin (PWM, driven via the Servo library)
+#define DumpServoPin 9
+#define DumpServoOpen 0
+#define DumpServoClose 90
 //****************************
 
 //******Enable Pins **********
@@ -80,7 +85,8 @@ Valve MEV  = Valve(OpenLimitMEV, CloseLimitMEV, StepMEV, DirMEV, 4);
 
 Valve DUMP = Valve(OpenLimitDUMP, CloseLimitDUMP);
 Valve VENT = Valve(OpenLimitVENT, CloseLimitVENT);
-Servo ventServo;;
+Servo ventServo;
+Servo dumpServo;;
 
 //Other Valves
 Valve NCV  = Valve(OpenLimitNCV, CloseLimitNCV);
@@ -122,6 +128,8 @@ void setup() {
   Serial.println("VC,CF,Initalizing_to_safe_state:(ALL Closed)");
   ventServo.attach(VentServoPin);
   ventServo.write(VentServoClose);  // safe state: closed
+  dumpServo.attach(DumpServoPin);
+  dumpServo.write(DumpServoClose);  // safe state: closed
   sendState();
   delay(1000);
   //Set all target states to closed
@@ -371,7 +379,8 @@ void MoveToTarget()
 
   if (DUMP.state() != TargetState[7] && TargetState[7]!=0)
   {
-    DUMP.moveStep(-TargetState[7]);
+    if (TargetState[7] == 1)  dumpServo.write(DumpServoClose);
+    if (TargetState[7] == -1) dumpServo.write(DumpServoOpen);
   }
   if (DUMP.getChange())
   {

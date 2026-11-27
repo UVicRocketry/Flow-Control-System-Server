@@ -81,6 +81,14 @@
 // valve's open and closed stops. 0° and 90° are starting guesses.
 #define VentServoOpen  0    // degrees: valve fully open
 #define VentServoClose 90   // degrees: valve fully closed
+
+// --- DUMP servo signal pin ---
+// Same setup as VENT -- PWM servo driven via the Servo library on pin D9.
+#define DumpServoPin   9
+
+// Servo travel positions for DUMP -- adjust to match physical stops.
+#define DumpServoOpen  0    // degrees: valve fully open
+#define DumpServoClose 90   // degrees: valve fully closed
 // --- Stepper driver enable pins ---
 // Setting these HIGH disables the driver (motors de-energised).
 // Setting LOW enables it. Currently driven HIGH in Controls.ino setup()
@@ -137,6 +145,9 @@ Valve VENT = Valve(OpenLimitVENT, CloseLimitVENT);
 // ventServo.attach(pin) must be called in setup() before write() will work.
 Servo ventServo;
 
+// Servo object for the DUMP valve.
+Servo dumpServo;
+
 // ===========================================================================
 // TARGET STATE VARIABLES
 // driveValves() compares each valve's current hardware state to its target
@@ -189,6 +200,10 @@ void setup() {
   // Starting closed is the safe state for a vent valve.
   ventServo.attach(VentServoPin);
   ventServo.write(VentServoClose);
+
+  // Bind the DUMP servo to D9 and start it closed.
+  dumpServo.attach(DumpServoPin);
+  dumpServo.write(DumpServoClose);
 
   // Print the current valve states immediately so you know the starting
   // condition before you send any commands.
@@ -412,14 +427,10 @@ void driveValves() {
     if (TargetIG == -1) digitalWrite(Igniter, HIGH);  // igniter on
   }
 
-  // --- DUMP (limit-switch only, no stepper) ---
-  // Like NCV, DUMP has no stepper -- its actuator is driven externally.
-  // We read limit switches via getChange() to detect when it moves, but
-  // we can't command it to move from here. MCC,CTRL,DUMP,OPEN/CLOSE sets
-  // TargetDUMP so the state check below works when it arrives manually.
-  if (DUMP.state() != TargetDUMP && TargetDUMP != 0) {
-    // No moveStep() call -- DUMP has no driver pins.
-    // Target is recorded; operator moves the valve manually or via its actuator.
+  // --- DUMP (PWM servo on DumpServoPin via Servo library) ---
+  if (TargetDUMP != 0) {
+    if (TargetDUMP == -1) dumpServo.write(DumpServoOpen);   // command open
+    if (TargetDUMP ==  1) dumpServo.write(DumpServoClose);  // command close
   }
   if (DUMP.getChange()) anyChange = true;
 
