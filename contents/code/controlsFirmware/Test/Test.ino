@@ -26,18 +26,12 @@
  */
 
 // ---------------------------------------------------------------------------
-// Valve.h defines the Valve class: constructors, moveStep(), moveSol(),
-// strState(), solStrState(), getChange(), state(), solState().
-// Including it here makes all of those available in this file.
-// ---------------------------------------------------------------------------
-#include "Valve.h"
-
-// ---------------------------------------------------------------------------
 // Servo.h is a built-in Arduino library for PWM servo control.
 // It sends a 50 Hz PWM signal whose pulse width (1000-2000 µs) commands the
 // servo to a position. attach() binds the library to a specific pin; write()
 // sets the angle (0-180°). We use it for the VENT servo on pin D8.
 // ---------------------------------------------------------------------------
+#include "Valve.h"
 #include <Servo.h>
 
 
@@ -190,6 +184,8 @@ void reportState();       // print VC,SUMMARY with all current limit-switch stat
 void setup() {
   // Open the USB serial port at 115200 baud (must match the Serial Monitor).
   Serial.begin(115200);
+  pinMode(13, OUTPUT);      // built-in LED -- visual command confirmation
+  digitalWrite(13, LOW);
 
   // If readStringUntil() is waiting for a newline and none arrives, give up
   // after 100 ms so loop() doesn't freeze waiting for more bytes.
@@ -210,7 +206,7 @@ void setup() {
   reportState();
 
   // Remind the developer what commands are available.
-  Serial.println("TEST,READY,commands: MCC,CTRL,<VALVE>,<OPEN|CLOSE|FILL|VENT>  MCC,SUMMARY");
+  Serial.println("TEST,READY,commands: MCC,CTRL,<VALVE>,<OPEN|CLOSE|FILL|VENT>  MCC,SUMMARY  MCC,PINREAD,<pin>");
   Serial.println("TEST,READY,valves: N2OV N2OF ERV MEV RTV NCV IGPRIME DUMP VENT");
 }
 
@@ -283,6 +279,32 @@ void handleSerial() {
     // body = "VALVE,ACTION" -- pass to setOneTarget() for further parsing.
     setOneTarget(body);
 
+  } else if (type == "PINREAD") {
+    // MCC,PINREAD,<pin>
+    // Reads the raw digital state of any pin and prints it.
+    // Use this to verify a limit switch wire is correct before trusting the
+    // full valve state logic. Touch a jumper wire from the pin to a GND pin
+    // and watch the output flip from HIGH (1) to LOW (0).
+    //
+    // body.toInt() converts the String "24" into the integer 24.
+    // If body is not a valid number it returns 0, which is a safe no-op.
+    int pin = body.toInt();
+    if (pin == 0) {
+      Serial.println("TEST,ERR,PINREAD needs a pin number e.g. MCC,PINREAD,24");
+      return;
+    }
+    // Apply the same INPUT_PULLUP mode that Valve.cpp uses, so the reading
+    // matches what the valve logic will see.
+    pinMode(pin, INPUT_PULLUP);
+    int val = digitalRead(pin);
+    // LOW (0) means the switch is pressed/wired to GND -- active.
+    // HIGH (1) means the pin is floating up through the pull-up -- open.
+    Serial.println(
+      "TEST,PINREAD,pin=" + String(pin) +
+      ",state=" + String(val) +
+      (val == LOW ? " (LOW = switch active)" : " (HIGH = open/unpressed)")
+    );
+
   } else {
     // Anything else is an unrecognized command type.
     // Echo back the VC,ERROR format that Controls.ino would send so responses
@@ -348,6 +370,9 @@ void setOneTarget(String body) {
   // Confirm the target was accepted. This line is TEST-only output; Controls.ino
   // does not send this, it just silently updates TargetState[].
   Serial.println("TEST,OK,target set: " + valve + " -> " + action);
+  digitalWrite(13, HIGH);
+  delay(300);
+  digitalWrite(13, LOW);
 }
 
 
